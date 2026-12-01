@@ -1,3 +1,4 @@
+import { initialGame, onPurchase } from "./game.mjs";
 export const ITEMS = [
   {
     id: "umbrella",
@@ -123,6 +124,7 @@ export const ITEMS = [
 export const byId = (id) => ITEMS.find((i) => i.id === id);
 export function initialState() {
   return {
+    game: initialGame(),
     mode: "battle",
     budget: 50,
     balance: 50,
@@ -260,6 +262,7 @@ export function reduceAction(state, name, context = {}) {
       items: Object.entries(s.cart).map(([id, n]) => ({ id, n })),
       ...t,
     };
+    s.game = onPurchase(s.game, s.cart, s.discount);
     s.cart = {};
     s.offer = false;
     s.message =

@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { ITEMS, byId, totals, searchItems, questTitle } from "./domain.mjs";
 import { Goblin, ItemArt, Coin } from "./art";
+import { realmComponents, realmNodes } from "./realm";
 const entry = (name, shape, View) =>
   createComponentImplementation({ name, schema: z.object(shape) }, View);
 const childrenView = (children, buildChild) =>
@@ -448,6 +449,7 @@ export const goblinCatalog = new Catalog(
     SatchelLine,
     Preparation,
     Receipt,
+    ...realmComponents,
   ],
   [],
 );
@@ -468,6 +470,9 @@ const bind = (path) => ({ "@path": path });
 export function dataFor(state) {
   const t = totals(state);
   return {
+    game: state.game,
+    heroDraft: { ...state.game.hero },
+    craftName: "",
     title: questTitle(state.mode),
     mode: state.mode,
     filter: state.filter,
@@ -489,15 +494,30 @@ export function dataFor(state) {
 }
 export function componentsFor(state) {
   const visible = searchItems(state);
-  const rootChildren = [
+  const marketChildren = [
     "banner",
+    "hero_strip",
     ...(state.purchased ? ["receipt"] : []),
     ...(state.mode === "date" ? ["preparation"] : []),
     "wares",
     "satchel",
   ];
+  const rootChildren = [
+    "realm_nav",
+    ...(state.game.view === "market"
+      ? marketChildren
+      : [
+          {
+            quests: "quest_board",
+            hero: "adventurer",
+            workshop: "workshop",
+            journal: "chronicle",
+          }[state.game.view] || "quest_board",
+        ]),
+  ];
   return [
     { id: "root", component: "ShopLayout", children: rootChildren },
+    ...realmNodes(state),
     {
       id: "banner",
       component: "QuestBanner",

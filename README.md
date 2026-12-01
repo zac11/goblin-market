@@ -13,20 +13,45 @@ npm ci
 npm run dev
 ```
 
-Open the local URL Vite prints. No API key is required. For a production static build:
+Open the local URL Vite prints. No API key is required. For a production build:
 
 ```sh
 npm test
 npm run build
 ```
 
-Serve `dist/` with your preferred static host. `.openai/hosting.json` is the existing Sites deployment identity; use your own hosting configuration when deploying a separate instance.
+The build emits `dist/server/index.js`, a Cloudflare-compatible Worker with embedded React assets and the session endpoints. `dist/client/` contains the client build. The frontend alone can be served statically, but Google sign-in requires the Worker. `npm run dev` starts the frontend; authentication behavior is covered by the server tests. `.openai/hosting.json` is the existing Sites deployment identity; use your own hosting configuration when deploying a separate instance.
+
+## New gameplay features
+
+- **Interactive quest map:** four places and four three-chapter stories, with different approaches to each encounter.
+- **Character creation:** name your hero and choose Reluctant Knight, Disaster Bard, or Pocket Alchemist.
+- **Inventory and equipment:** purchases go into a treasure chest; equip up to three items to improve bravery, charm, and stealth.
+- **Alchemy workshop:** combine owned ingredients, name your own relic, and equip the result. Crafting consumes ingredients and earns XP.
+- **Branching d20 encounters:** class and gear modifiers affect skill checks; natural 20 succeeds, natural 1 fails. First successful completion grants gold and XP; replays do not duplicate rewards.
+- **Achievement chronicle:** six badges and an adventure journal track purchases, crafting, critical rolls, and completed quests.
+- **Moonlit atmosphere:** day/night palettes and opt-in synthesized ambient sound, with reduced-motion support.
+
+Progress is saved in this browser. Signing into a Google profile separates that account's local save from guest and other account saves. It does not provide cross-device cloud saves. API keys remain memory-only and are never part of a saved game.
+
+## Google / Gmail sign-in
+
+The Google Identity Services button is backed by server-side ID-token verification against Google's signing keys. The Worker validates issuer, audience, expiry, nonce, and verified email, then issues an eight-hour signed, Secure, HTTP-only, SameSite cookie. Authentication endpoints enforce same-origin POSTs. No Gmail inbox access or Google client secret is needed.
+
+Configure these **server runtime variables** in Sites:
+
+- `GOOGLE_CLIENT_ID`: your Google OAuth **Web application** client ID.
+- `SESSION_SECRET`: a random secret of at least 32 characters, used only by the server to sign sessions.
+
+In Google Cloud Console, configure the consent screen, create a Web application client, and add `https://goblin-market-a2ui.sunlitbluff3.chatgpt.site` as an authorized JavaScript origin. While the consent screen is in testing mode, add the intended Gmail users as test users. The app does not need a redirect URI because Google Identity Services supplies an ID token through its callback.
+
+When either runtime variable is absent, the app honestly displays that Google sign-in awaits configuration; all guest gameplay remains available. The host's existing Sites/ChatGPT access boundary is preserved: Google profile sign-in does not make a private Site public or grant access to uninvited visitors.
 
 ## What is real A2UI here?
 
 The app uses the official **`@a2ui/web_core` 0.15.0** message processor and **`@a2ui/react` 0.15.0** renderer with the **A2UI 1.0** wire protocol. All shop content inside the surface is instantiated by the SDK from catalog-approved component messages; React supplies the component implementations. The navigation, chat, and inspector are ordinary application UI.
 
-- **Catalog:** eight custom component types with Zod schemas, dynamic bindings, child references, and declared actions.
+- **Catalog:** fourteen custom component types with Zod schemas, dynamic bindings, child references, and declared actions.
 - **`createSurface`:** registers the shop with its component tree and initial data model.
 - **`updateDataModel`:** updates quantities, gold, discount, and totals without replacing the tree.
 - **`updateComponents`:** changes the available wares and adds/removes the date checklist and receipt.
@@ -77,18 +102,21 @@ The model returns a constrained plan (`mode`, `message`, `itemIds`, `budget`). A
 
 ## Source map
 
-| File               | Responsibility                                                       |
-| ------------------ | -------------------------------------------------------------------- |
-| `src/domain.mjs`   | Inventory, quest planning, search, cart arithmetic, and action rules |
-| `src/protocol.jsx` | Catalog schemas, React implementations, data bindings, A2UI messages |
-| `src/main.jsx`     | App shell, agent loop, optional OpenAI connection, inspector         |
-| `src/art.jsx`      | Original SVG illustrations                                           |
-| `src/style.css`    | Responsive visual design and reduced-motion support                  |
-| `test/`            | Cart behavior and validation with the real A2UI processor            |
+| File                | Responsibility                                                                      |
+| ------------------- | ----------------------------------------------------------------------------------- |
+| `src/game.mjs`      | Quest scenes, character stats, inventory, crafting, achievements, save validation   |
+| `src/realm.jsx`     | A2UI gameplay components and action bindings                                        |
+| `server/worker.mjs` | Google identity verification, signed sessions, protected auth routes, asset serving |
+| `src/domain.mjs`    | Inventory, quest planning, search, cart arithmetic, and action rules                |
+| `src/protocol.jsx`  | Catalog schemas, React implementations, data bindings, A2UI messages                |
+| `src/main.jsx`      | App shell, agent loop, optional OpenAI connection, inspector                        |
+| `src/art.jsx`       | Original SVG illustrations                                                          |
+| `src/style.css`     | Responsive visual design and reduced-motion support                                 |
+| `test/`             | Cart behavior and validation with the real A2UI processor                           |
 
 Tests cover quantity limits, unknown items, discount acceptance, overspending, checkout receipts, budget/allergy filtering, sorting, all four quest trees, data updates, and rejecting components outside the catalog. A jsdom integration test also mounts the official React renderer, clicks Add, checks the bound satchel total, switches to the date tree, and verifies that the checklist updates locally without an agent call. The interface and provider selector were also inspected in a local recording build. The published private site requires owner sign-in. Provider tests cover native request formats, key isolation, response validation, refusals/truncation, and redacted errors; they do not make paid API calls.
 
-Session state is intentionally ephemeral: refreshing resets the shop and forgets the API key. No payments, accounts, or database are involved.
+Refreshing restores local gameplay progress and forgets API keys. No real payments or gameplay database are involved. Google authentication uses server-verified sessions; local saves are scoped to the signed-in Google profile. Authentication tests use locally generated RSA-signed Google-style tokens; an actual Google account login still requires the configured client ID.
 
 ## Export a recording build
 

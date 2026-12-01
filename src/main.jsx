@@ -45,8 +45,24 @@ import {
   defaultProviderSettings,
   requestPlan,
 } from "./providers.mjs";
+import {
+  reduceGame,
+  isGameAction,
+  restoreProgress,
+  saveProgress,
+} from "./game.mjs";
+import { AccountMenu } from "./account";
+import { AmbientSound } from "./ambient";
 import "./style.css";
+import "./realm.css";
 const ID = "goblin-shop";
+function localStore() {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
 const examplePrompts = [
   {
     icon: Shield,
@@ -65,8 +81,11 @@ const examplePrompts = [
   },
 ];
 function App() {
-  const stateRef = useRef(initialState()),
+  const stateRef = useRef(null),
     handler = useRef(null);
+  if (!stateRef.current)
+    stateRef.current = restoreProgress(localStore(), initialState());
+  const saveKey = useRef("goblin-progress-v1");
   const [state, setState] = useState(stateRef.current);
   const [logs, setLogs] = useState([]);
   const [surface, setSurface] = useState(null);
@@ -108,6 +127,21 @@ function App() {
       },
     ),
   );
+  useEffect(() => {
+    document.documentElement.dataset.realmNight = state.game.night
+      ? "true"
+      : "false";
+  }, [state.game.night]);
+  function identityChanged(user) {
+    const key = user ? "goblin-progress-v1:" + user.id : "goblin-progress-v1";
+    if (key === saveKey.current) return;
+    const fallback =
+      saveKey.current === "goblin-progress-v1"
+        ? stateRef.current
+        : initialState();
+    saveKey.current = key;
+    apply(restoreProgress(localStore(), fallback, key), true);
+  }
   function record(direction, payload) {
     setLogs((old) => [
       ...old.slice(-199),
@@ -121,6 +155,7 @@ function App() {
   function apply(next, tree = false) {
     stateRef.current = next;
     setState(next);
+    saveProgress(next, localStore(), saveKey.current);
     const current = processor.model.surfacesMap.get(ID);
     const existing = current?.dataModel.get("/preparation") || {
       style: "Thoughtful",
@@ -176,6 +211,11 @@ function App() {
     record("renderer → agent", { version: "1.0", action });
     const prev = stateRef.current;
     let next;
+    if (isGameAction(action.name)) {
+      next = reduceGame(prev, action.name, action.context);
+      apply(next, true);
+      return;
+    }
     if (action.name === "filter") {
       next = { ...prev, filter: action.context.filter };
       apply(next, true);
@@ -224,7 +264,13 @@ function App() {
         } else {
           await new Promise((resolve) => setTimeout(resolve, 650));
         }
-        next = { ...prev, ...plan, purchased: null, offer: false };
+        next = {
+          ...prev,
+          ...plan,
+          game: { ...prev.game, view: "market" },
+          purchased: null,
+          offer: false,
+        };
       }
       apply(next, true);
       setMessages((m) => [...m, { role: "assistant", text: next.message }]);
@@ -244,7 +290,13 @@ function App() {
   }
   function reset() {
     if (busyRef.current) return;
-    const next = initialState();
+    const prev = stateRef.current;
+    const next = {
+      ...initialState(),
+      balance: prev.balance,
+      budget: prev.balance,
+      game: { ...prev.game, view: "market" },
+    };
     apply(next, true);
     setMessages([
       { role: "user", text: "I have 50 gold. Help me survive a dragon." },
@@ -289,6 +341,8 @@ function App() {
           </div>
         </a>
         <nav>
+          <AmbientSound />
+          <AccountMenu onIdentityChange={identityChanged} />
           <button
             className="text-button how-button"
             onClick={() => setModal("about")}

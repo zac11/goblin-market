@@ -19,6 +19,8 @@ const result = spawnSync(
     "test/protocol.test.mjs",
     "test/render.test.mjs",
     "test/providers.test.mjs",
+    "test/game.test.mjs",
+    "test/auth.test.mjs",
   ],
   { stdio: "inherit" },
 );
